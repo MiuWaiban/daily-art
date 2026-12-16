@@ -1,0 +1,45 @@
+name: 月历壁纸
+
+on:
+  schedule:
+    # 每日 22:47 UTC = 次日北京时间 06:47；脚本内判断北京时间是否为 1 日，不是则退出
+    - cron: "47 22 * * *"
+  workflow_dispatch:
+    inputs:
+      force:
+        description: "强制生成（非 1 日也生成当月壁纸）"
+        type: boolean
+        default: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-art
+  cancel-in-progress: false
+
+jobs:
+  wallpaper:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - name: 安装绘图依赖与中文字体
+        run: |
+          pip install "numpy>=1.26,<3" "Pillow>=10,<12"
+          sudo apt-get update -qq && sudo apt-get install -y -qq fonts-noto-cjk
+      - name: 生成月历壁纸
+        env:
+          FORCE: ${{ inputs.force && '1' || '' }}
+        run: python3 wallpaper.py
+      - name: 提交
+        run: |
+          git config user.name "MiuWaiban"
+          git config user.email "369695185+MiuWaiban@users.noreply.github.com"
+          git add -A .
+          if git commit -m "月历壁纸 $(TZ=Asia/Shanghai date +%Y-%m)"; then
+            for i in 1 2 3; do
+              if git push; then break; fi
+              git pull --rebase origin main
+              sleep 3
+            done
+          fi
