@@ -1,4 +1,4 @@
-"""每日程序画：以当天日期为种子，生成一幅分形/流场图案。
+"""每日程序画：以当天日期为种子，生成一幅分形/流场/生命游戏图案。
 
 用法：python3 art.py [YYYY-MM-DD]
 输出：art/<年>/<月>/<日期>.jpg，并更新 README 今日画与归档索引。
@@ -123,7 +123,57 @@ def render_mandel(rng, lut):
     return fractal_image(iters, alive, lut), f"Mandelbrot 局部 · 中心 ({cx:.3f}, {cy:.3f})"
 
 
-STYLES = [render_julia, render_flow, render_mandel]
+
+
+LIFE_FRAMES = []  # render_life 填充的 GIF 帧（模块级暂存）
+
+
+def _life_step(grid):
+    """康威生命游戏一步（环面边界）。"""
+    n = (np.roll(grid, 1, 0) + np.roll(grid, -1, 0) + np.roll(grid, 1, 1) + np.roll(grid, -1, 1)
+         + np.roll(np.roll(grid, 1, 0), 1, 1) + np.roll(np.roll(grid, 1, 0), -1, 1)
+         + np.roll(np.roll(grid, -1, 0), 1, 1) + np.roll(np.roll(grid, -1, 0), -1, 1))
+    return ((grid == 1) & ((n == 2) | (n == 3))) | ((grid == 0) & (n == 3))
+
+
+def _life_frame(grid, age, lut):
+    """按细胞年龄上色：新生亮、长寿渐变，背景用色带暗端。"""
+    gh, gw = grid.shape
+    cell_h, cell_w = H // gh, W // gw
+    idx = np.clip(age * 10, 0, 255).astype(np.uint8)
+    small = lut[idx]
+    small[grid == 0] = (10, 12, 18)
+    img = np.repeat(np.repeat(small, cell_h, axis=0), cell_w, axis=1)
+    return Image.fromarray(img[:H, :W], "RGB")
+
+
+def render_life(rng, lut):
+    """康威生命游戏：随机汤演化 120 代，末帧作图、过程存 GIF（经 LIFE_FRAMES 暂存）。"""
+    gh, gw = 120, 160
+    frames = []
+    grid = None
+    for attempt in range(5):
+        grid = (rng.random((gh, gw)) < 0.18).astype(np.uint8)
+        age = grid.copy()
+        frames = []
+        alive_ok = True
+        for gen in range(121):
+            if gen % 2 == 0:
+                frames.append(_life_frame(grid, age, lut))
+            if grid.sum() == 0:
+                alive_ok = False
+                break
+            grid = _life_step(grid).astype(np.uint8)
+            age = np.where(grid == 1, age + 1, 0)
+        if alive_ok and grid.sum() > 0:
+            break
+    LIFE_FRAMES.clear()
+    LIFE_FRAMES.extend(f.resize((600, 450), Image.NEAREST) for f in frames)
+    final = _life_frame(grid, age, lut)
+    return final, f"生命游戏 · 演化 120 代（末代存活 {int(grid.sum())} 格，附 GIF 动画）"
+
+
+STYLES = [render_julia, render_flow, render_mandel, render_life]
 
 
 def main():
@@ -140,13 +190,21 @@ def main():
     out = out_dir / f"{date_str}.jpg"
     img.save(out, "JPEG", quality=88)
     print(f"saved {out} style={style.__name__} desc={desc}")
-    update_readme(date_str, desc, f"art/{year}/{month}/{date_str}.jpg")
+    gif_rel = None
+    if style is render_life and len(LIFE_FRAMES) > 1:
+        gif_path = out_dir / f"{date_str}.gif"
+        LIFE_FRAMES[0].save(gif_path, save_all=True, append_images=LIFE_FRAMES[1:],
+                            duration=90, loop=0, optimize=True)
+        gif_rel = f"art/{year}/{month}/{date_str}.gif"
+        print(f"saved gif {gif_path} frames={len(LIFE_FRAMES)}")
+    update_readme(date_str, desc, f"art/{year}/{month}/{date_str}.jpg", gif_rel)
 
 
-def update_readme(date_str, desc, rel):
+def update_readme(date_str, desc, rel, gif_rel=None):
     readme = ROOT / "README.md"
     text = readme.read_text(encoding="utf-8") if readme.exists() else ""
-    today_block = f"## 今日画 · {date_str}\n\n![{date_str} 程序画]({rel})\n\n{desc}（种子：日期 {date_str}，同日重跑结果不变）\n"
+    gif_line = f"\n[▶ 看演化动画（GIF）]({gif_rel})\n" if gif_rel else ""
+    today_block = f"## 今日画 · {date_str}\n\n![{date_str} 程序画]({rel})\n{gif_line}\n{desc}（种子：日期 {date_str}，同日重跑结果不变）\n"
     marker_start, marker_end = "<!-- TODAY -->", "<!-- /TODAY -->"
     if marker_start in text:
         pre, rest = text.split(marker_start, 1)
@@ -166,7 +224,9 @@ def update_readme(date_str, desc, rel):
         if ym != cur_month:
             lines.append(f"\n### {ym}\n")
             cur_month = ym
-        lines.append(f"- [{d}]({rel_e})")
+        gif_e = e.with_suffix(".gif")
+        suffix = f" · [GIF]({gif_e.relative_to(ROOT).as_posix()})" if gif_e.exists() else ""
+        lines.append(f"- [{d}]({rel_e}){suffix}")
     arch = arch_start + "\n" + "\n".join(lines) + "\n" + arch_end
     if arch_start in text:
         pre, rest = text.split(arch_start, 1)
