@@ -2,7 +2,7 @@ name: 每日程序画
 
 on:
   schedule:
-    - cron: "37 6 * * *"
+    - cron: "37 5 * * *"
   workflow_dispatch:
 
 permissions:
