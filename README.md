@@ -41,11 +41,12 @@ Julia 集 · c = 0.362 +0.340i（种子：日期 2026-12-31，同日重跑结果
 `art.py` 用 numpy 计算、Pillow 出图：日期字符串经 SHA-256 得到种子，种子决定风格、参数与色带。GitHub Actions 每天定时运行并提交新画。`wallpaper.py` 每月 1 日取当月 1 日的画叠加日历网格出壁纸。
 
 <!-- WALLPAPER -->
-## 月历壁纸 · 2026-12
+## 月历壁纸 · 2027-01
 
-![2026-12 月历壁纸（桌面版）](wallpapers/2026-12-desktop.jpg)
+![2027-01 月历壁纸（桌面版）](wallpapers/2027-01-desktop.jpg)
 
 以当月 1 日的程序画作底、叠加日历网格（周末标色）。每月 1 日 06:47 自动生成。
 
+- 2027-01：[桌面版 1920×1080](wallpapers/2027-01-desktop.jpg) · [手机版 1080×1920](wallpapers/2027-01-phone.jpg)
 - 2026-12：[桌面版 1920×1080](wallpapers/2026-12-desktop.jpg) · [手机版 1080×1920](wallpapers/2026-12-phone.jpg)
 <!-- /WALLPAPER -->
